@@ -1,8 +1,12 @@
-Taruh di folder ini dua binary arm64 (ELF aarch64):
+Library native arm64 untuk proot. Sudah ada:
 
-  libproot.so          binary proot (wajib)
-  libproot-loader.so   loader proot (disarankan)
+  libproot.so          binary proot (arm64)
+  libproot-loader.so   loader proot (arm64, statis)
 
-Binary ini TIDAK disertakan di repo. Ambil dari paket proot untuk Android
-(misalnya paket proot di Termux, lalu ganti nama sesuai di atas), atau build sendiri.
-Tanpa libproot.so, aplikasi akan memberi tahu bahwa binary ini belum ada.
+libproot.so juga BUTUH dua library lagi di folder ini:
+
+  libtalloc.so.2       dari paket libtalloc Termux
+  libandroid-shmem.so  dari paket libandroid-shmem Termux
+
+Build akan gagal dengan pesan jelas jika salah satunya belum ada
+(lihat scripts/check_native.py).
