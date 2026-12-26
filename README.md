@@ -58,6 +58,13 @@ node --version
 apt-get update
 ```
 
+## Update cepat (Termux)
+
+Satu perintah dari folder repo di Termux. Perintah ini menyiapkan library proot yang benar dan menyalin library dari Termux:
+
+    bash scripts/fetch_termux_libs.sh
+    git add -A && git commit -m "update" && git push -f origin main
+
 ## Build
 
 Tes di komputer atau Termux:

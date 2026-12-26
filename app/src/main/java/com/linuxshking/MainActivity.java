@@ -36,12 +36,11 @@ import java.util.Map;
 
 public class MainActivity extends Activity {
 
-    private static final int BG = 0xFF000000;
-    private static final int FG = 0xFF33FF33;
 
     private Spinner instancePicker;
     private Spinner distroPicker;
     private TextView output;
+    private TextView statusView;
     private EditText input;
     private ScrollView scroll;
     private Button startBtn;
@@ -76,8 +75,19 @@ public class MainActivity extends Activity {
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(BG);
-        root.setPadding(dp(6), dp(6), dp(6), dp(6));
+        root.setBackgroundColor(Ui.BG);
+        root.setPadding(Ui.dp(this, 10), Ui.dp(this, 10), Ui.dp(this, 10), Ui.dp(this, 8));
+
+        // status bar
+        LinearLayout statusRow = new LinearLayout(this);
+        statusRow.setOrientation(LinearLayout.HORIZONTAL);
+        statusRow.setGravity(Gravity.CENTER_VERTICAL);
+        TextView title = Ui.label(this, "LinuxSHKing", Ui.TEXT, 16);
+        title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        statusRow.addView(title, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        statusView = Ui.label(this, "● Berhenti", Ui.MUTED, 12);
+        statusRow.addView(statusView);
+        root.addView(statusRow);
 
         // baris 1: pilih instance, Mulai, Ganti nama, Hapus
         LinearLayout row1 = new LinearLayout(this);
@@ -107,13 +117,15 @@ public class MainActivity extends Activity {
         row2.addView(smallButton("Baru", v -> createInstance()));
         root.addView(row2);
 
-        output = new TextView(this);
-        styleText(output);
-        output.setTextIsSelectable(true);
+        output = Ui.terminalText(this);
+        output.setPadding(Ui.dp(this, 10), Ui.dp(this, 10), Ui.dp(this, 10), Ui.dp(this, 10));
+        output.setBackground(Ui.rounded(this, 0xFF010409, 12, Ui.BORDER));
         scroll = new ScrollView(this);
         scroll.addView(output);
-        root.addView(scroll, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f);
+        sp.setMargins(0, Ui.dp(this, 8), 0, Ui.dp(this, 8));
+        root.addView(scroll, sp);
 
         // baris tombol khusus
         HorizontalScrollView keysScroll = new HorizontalScrollView(this);
@@ -132,11 +144,15 @@ public class MainActivity extends Activity {
         LinearLayout row3 = new LinearLayout(this);
         row3.setGravity(Gravity.CENTER_VERTICAL);
         input = new EditText(this);
-        styleText(input);
-        input.setBackgroundColor(BG);
+        input.setTextColor(Ui.TERM);
+        input.setTypeface(android.graphics.Typeface.MONOSPACE);
+        input.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        input.setBackground(Ui.rounded(this, Ui.SURFACE, 10, Ui.BORDER));
+        input.setPadding(Ui.dp(this, 12), 0, Ui.dp(this, 12), 0);
+        input.setMinHeight(Ui.dp(this, 40));
         input.setSingleLine(true);
         input.setHint("ketik perintah lalu Enter");
-        input.setHintTextColor(0xFF226622);
+        input.setHintTextColor(Ui.MUTED);
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         input.setImeOptions(EditorInfo.IME_ACTION_SEND);
         input.setOnEditorActionListener((v, actionId, event) -> {
@@ -164,11 +180,22 @@ public class MainActivity extends Activity {
     }
 
     private Button smallButton(String text, View.OnClickListener l) {
-        Button b = new Button(this);
-        b.setText(text);
-        b.setAllCaps(false);
+        String variant = "Mulai".equals(text) || "Kirim".equals(text) || "Baru".equals(text) ? "primary"
+                : "Hapus".equals(text) ? "danger" : "secondary";
+        Button b = Ui.button(this, text, variant);
         b.setOnClickListener(l);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(Ui.dp(this, 4), 0, 0, 0);
+        b.setLayoutParams(lp);
         return b;
+    }
+
+    private void setStatus(String text, int color) {
+        ui.post(() -> {
+            statusView.setText("● " + text);
+            statusView.setTextColor(color);
+        });
     }
 
     // ----- instance -----
@@ -255,6 +282,7 @@ public class MainActivity extends Activity {
         closeSession();
         running = inst;
         setupRunning = true;
+        setStatus("Menyiapkan " + inst.name + "...", Ui.WARN);
         startBtn.setEnabled(false);
         new Thread(() -> {
             try {
@@ -293,10 +321,12 @@ public class MainActivity extends Activity {
 
                             @Override
                             public void onExit(int code) {
+                                setStatus("Berhenti", Ui.MUTED);
                                 ui.post(() -> append("\n[sesi " + inst.name + " selesai, kode " + code + "]\n"));
                             }
                         });
                 session = s;
+                setStatus("Berjalan: " + inst.name, Ui.OK);
                 postLine("[" + inst.name + " (" + d.name + ") siap]\n");
             } catch (IOException e) {
                 postLine("Gagal: " + e.getMessage() + "\n");
@@ -419,6 +449,7 @@ public class MainActivity extends Activity {
         if (s != null) s.close();
         session = null;
         running = null;
+        setStatus("Berhenti", Ui.MUTED);
     }
 
     private void postLine(String text) {
@@ -434,12 +465,6 @@ public class MainActivity extends Activity {
     protected void onDestroy() {
         closeSession();
         super.onDestroy();
-    }
-
-    private void styleText(TextView tv) {
-        tv.setTextColor(FG);
-        tv.setTypeface(android.graphics.Typeface.MONOSPACE);
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
     }
 
     private int dp(int v) {

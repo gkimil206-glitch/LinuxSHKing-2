@@ -43,7 +43,13 @@ def main(folder):
     missing = []
     for name in libs:
         for dep in needed(os.path.join(folder, name)):
-            if dep in SYSTEM_LIBS or dep in present:
+            if dep in SYSTEM_LIBS:
+                continue
+            if not dep.endswith('.so'):
+                # Gradle hanya memaketkan berkas .so; nama seperti libx.so.2 tidak ikut APK
+                missing.append((name, dep + ' (nama harus berakhiran .so, lihat scripts/patch_soname.py)'))
+                continue
+            if dep in present:
                 continue
             missing.append((name, dep))
     for name in libs:
