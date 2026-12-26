@@ -2,6 +2,10 @@ package com.linuxshking;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.Intent;
+import android.net.Uri;
+import android.database.Cursor;
+import android.provider.OpenableColumns;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -42,6 +46,7 @@ public class MainActivity extends Activity {
     private ScrollView scroll;
     private Button startBtn;
     private Button toolsBtn;
+    private static final int REQ_PICK_EXE = 42;
     private final CommandHistory history = new CommandHistory();
     private final Handler ui = new Handler(Looper.getMainLooper());
 
@@ -147,6 +152,7 @@ public class MainActivity extends Activity {
         row3.addView(smallButton("Kirim", v -> sendInput()));
         toolsBtn = smallButton("Pasang alat", v -> installTools());
         row3.addView(toolsBtn);
+        row3.addView(smallButton("Jalankan .exe", v -> pickExe()));
         root.addView(row3);
 
         setContentView(root);
@@ -308,6 +314,66 @@ public class MainActivity extends Activity {
             return;
         }
         sendRaw(Distro.byId(inst.distroId).installToolsCommand);
+    }
+
+    /** Buka pemilih file Android (tanpa izin penyimpanan khusus). */
+    private void pickExe() {
+        if (!isAlive()) {
+            append("[pilih instance dan tekan Mulai dulu]\n");
+            return;
+        }
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("*/*");
+        startActivityForResult(i, REQ_PICK_EXE);
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQ_PICK_EXE || resultCode != RESULT_OK || data == null || data.getData() == null) return;
+        Uri uri = data.getData();
+        InstanceStore.Instance inst = running;
+        if (inst == null || !isAlive()) {
+            append("[instance sudah berhenti, tekan Mulai lagi]\n");
+            return;
+        }
+        String name = displayName(uri);
+        new Thread(() -> {
+            try (java.io.InputStream in = getContentResolver().openInputStream(uri)) {
+                if (in == null) throw new IOException("tidak bisa membuka file");
+                File rootfs = store.rootfsOf(inst);
+                String guest = ExeLauncher.copyIntoRootfs(rootfs, name, in);
+                postLine("[disalin ke " + guest + "]\n");
+                if (!ExeLauncher.wineInstalled(rootfs)) {
+                    postLine("Wine belum terpasang di " + inst.name + ".\n"
+                            + "File sudah disalin. Pasang Wine dulu (lihat README), lalu jalankan ulang.\n");
+                    return;
+                }
+                LinuxSession s = session;
+                if (s == null || !s.isAlive()) {
+                    postLine("[sesi sudah berhenti]\n");
+                    return;
+                }
+                String cmd = ExeLauncher.wineCommand(guest);
+                ui.post(() -> append(cmd + "\n"));
+                s.sendLine(cmd);
+            } catch (IOException | IllegalArgumentException e) {
+                postLine("Gagal menjalankan .exe: " + e.getMessage() + "\n");
+            }
+        }, "lsk-exe").start();
+    }
+
+    private String displayName(Uri uri) {
+        try (Cursor c = getContentResolver().query(uri, null, null, null, null)) {
+            if (c != null && c.moveToFirst()) {
+                int idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                if (idx >= 0) return c.getString(idx);
+            }
+        } catch (RuntimeException ignored) {
+            // fallback di bawah
+        }
+        return uri.getLastPathSegment() == null ? "" : uri.getLastPathSegment();
     }
 
     private void sendInput() {
