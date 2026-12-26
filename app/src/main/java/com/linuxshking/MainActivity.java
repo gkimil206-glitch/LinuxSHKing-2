@@ -12,35 +12,37 @@ import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
+import android.widget.AdapterView;
+import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.Spinner;
 import android.widget.TextView;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 public class MainActivity extends Activity {
 
-    /**
-     * Rootfs Ubuntu base arm64 (resmi). Jika nama berkas berubah di server Ubuntu,
-     * ganti URL ini ke versi terbaru dari https://cdimage.ubuntu.com/ubuntu-base/releases/
-     */
-    static final String ROOTFS_URL =
-            "https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/ubuntu-base-24.04.3-base-arm64.tar.gz";
-
     private static final int BG = 0xFF000000;
     private static final int FG = 0xFF33FF33;
 
+    private Spinner distroPicker;
     private TextView output;
     private EditText input;
     private ScrollView scroll;
-    private Button restartBtn;
+    private Button startBtn;
+    private Button toolsBtn;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private volatile LinuxSession session;
+    private volatile Distro current;
+    private volatile boolean setupRunning = false;
 
     private final TarExtractor.LinkMaker links = (target, link) -> {
         try {
@@ -59,6 +61,23 @@ public class MainActivity extends Activity {
         root.setBackgroundColor(BG);
         root.setPadding(dp(8), dp(8), dp(8), dp(8));
 
+        // baris atas: pilih distro, mulai
+        LinearLayout top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+
+        List<String> names = new ArrayList<>();
+        for (Distro d : Distro.ALL) names.add(d.name);
+        distroPicker = new Spinner(this);
+        distroPicker.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, names));
+        top.addView(distroPicker, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        startBtn = new Button(this);
+        startBtn.setText("Mulai");
+        startBtn.setOnClickListener(v -> startSelected());
+        top.addView(startBtn);
+        root.addView(top);
+
         output = new TextView(this);
         styleText(output);
         output.setTextIsSelectable(true);
@@ -67,6 +86,7 @@ public class MainActivity extends Activity {
         root.addView(scroll, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
+        // baris bawah: input, kirim, pasang alat
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -95,32 +115,39 @@ public class MainActivity extends Activity {
         send.setOnClickListener(v -> sendInput());
         row.addView(send);
 
-        restartBtn = new Button(this);
-        restartBtn.setText("Mulai ulang");
-        restartBtn.setVisibility(View.GONE);
-        restartBtn.setOnClickListener(v -> {
-            restartBtn.setVisibility(View.GONE);
-            startAll();
-        });
-        row.addView(restartBtn);
+        toolsBtn = new Button(this);
+        toolsBtn.setText("Pasang alat");
+        toolsBtn.setOnClickListener(v -> installTools());
+        row.addView(toolsBtn);
 
         root.addView(row);
         setContentView(root);
 
-        append("LinuxSHKing - Ubuntu di Android\n\n");
-        startAll();
+        append("LinuxSHKing - Linux di Android\n");
+        append("Pilih distro lalu tekan Mulai. Setelah terbuka, tekan 'Pasang alat'\n");
+        append("untuk Python, Node.js, git, dan compiler.\n\n");
     }
 
-    /** Pasang rootfs bila perlu, lalu jalankan sesi shell. Berjalan di background. */
-    private void startAll() {
+    private Distro selected() {
+        int pos = distroPicker.getSelectedItemPosition();
+        return Distro.ALL.get(pos < 0 ? 0 : pos);
+    }
+
+    private void startSelected() {
+        if (setupRunning) return;
+        Distro d = selected();
+        closeSession();
+        current = d;
+        setupRunning = true;
+        startBtn.setEnabled(false);
         new Thread(() -> {
             try {
-                File rootfs = new File(getFilesDir(), "ubuntu");
-                File archive = new File(getCacheDir(), "ubuntu-base.tar.gz");
+                File rootfs = new File(getFilesDir(), "distro-" + d.id);
+                File archive = new File(getCacheDir(), d.id + "-base.tar.gz");
                 RootfsInstaller.Progress p = this::postLine;
 
                 if (!RootfsInstaller.isInstalled(rootfs)) {
-                    RootfsInstaller.download(ROOTFS_URL, archive, p);
+                    RootfsInstaller.download(d.rootfsUrl, archive, p);
                     RootfsInstaller.install(archive, rootfs, links, p);
                 }
 
@@ -128,7 +155,6 @@ public class MainActivity extends Activity {
                 if (!prootBin.exists()) {
                     postLine("libproot.so tidak ditemukan di " + prootBin.getParent() + "\n"
                             + "Taruh libproot.so (arm64) di app/src/main/jniLibs/arm64-v8a/ lalu build ulang.\n");
-                    postFailed();
                     return;
                 }
 
@@ -140,7 +166,7 @@ public class MainActivity extends Activity {
                 if (loader.exists()) env.put("PROOT_LOADER", loader.getAbsolutePath());
 
                 LinuxSession s = new LinuxSession(
-                        ProotCommand.build(prootBin.getAbsolutePath(), rootfs, false),
+                        ProotCommand.build(prootBin.getAbsolutePath(), rootfs, d),
                         env,
                         rootfs,
                         new LinuxSession.Listener() {
@@ -151,39 +177,58 @@ public class MainActivity extends Activity {
 
                             @Override
                             public void onExit(int code) {
-                                ui.post(() -> {
-                                    append("\n[sesi selesai, kode " + code + "]\n");
-                                    restartBtn.setVisibility(View.VISIBLE);
-                                });
+                                ui.post(() -> append("\n[sesi " + d.name + " selesai, kode " + code + "]\n"));
                             }
                         });
                 session = s;
-                ui.post(() -> input.requestFocus());
+                postLine("[" + d.name + " siap]\n");
             } catch (IOException e) {
                 postLine("Gagal: " + e.getMessage() + "\n");
-                postFailed();
+            } finally {
+                setupRunning = false;
+                ui.post(() -> startBtn.setEnabled(true));
             }
         }, "lsk-setup").start();
     }
 
+    private void installTools() {
+        Distro d = current;
+        if (d == null || !isAlive()) {
+            append("[pilih distro dan tekan Mulai dulu]\n");
+            return;
+        }
+        sendRaw(d.installToolsCommand);
+    }
+
     private void sendInput() {
-        LinuxSession s = session;
         String line = input.getText().toString();
         input.setText("");
-        if (s == null || !s.isAlive()) {
-            append("[belum tersambung]\n");
+        sendRaw(line);
+    }
+
+    /** Tampilkan baris di layar lalu kirim ke shell. */
+    private void sendRaw(String line) {
+        if (!isAlive()) {
+            append("[belum tersambung, tekan Mulai]\n");
             return;
         }
         append(line + "\n");
         try {
-            s.sendLine(line);
+            session.sendLine(line);
         } catch (IOException e) {
             append("[gagal mengirim: " + e.getMessage() + "]\n");
         }
     }
 
-    private void postFailed() {
-        ui.post(() -> restartBtn.setVisibility(View.VISIBLE));
+    private boolean isAlive() {
+        LinuxSession s = session;
+        return s != null && s.isAlive();
+    }
+
+    private void closeSession() {
+        LinuxSession s = session;
+        if (s != null) s.close();
+        session = null;
     }
 
     private void postLine(String text) {
@@ -197,8 +242,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        LinuxSession s = session;
-        if (s != null) s.close();
+        closeSession();
         super.onDestroy();
     }
 

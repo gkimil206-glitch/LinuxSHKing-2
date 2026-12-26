@@ -6,7 +6,7 @@ rm -rf "$OUT" && mkdir -p "$OUT"
 SRC="$ROOT/app/src/main/java/com/linuxshking"
 javac -Xlint:all -Werror -d "$OUT" \
   "$SRC/TarExtractor.java" "$SRC/RootfsInstaller.java" \
-  "$SRC/ProotCommand.java" "$SRC/LinuxSession.java" "$SRC/TerminalText.java" \
+  "$SRC/Distro.java" "$SRC/ProotCommand.java" "$SRC/LinuxSession.java" "$SRC/TerminalText.java" \
   "$ROOT/tests/TarExtractorTest.java" "$ROOT/tests/RootfsInstallerTest.java" \
   "$ROOT/tests/LinuxSessionTest.java"
 java -cp "$OUT" TarExtractorTest

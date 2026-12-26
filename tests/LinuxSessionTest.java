@@ -1,5 +1,6 @@
 import com.linuxshking.LinuxSession;
 import com.linuxshking.ProotCommand;
+import com.linuxshking.Distro;
 import com.linuxshking.TerminalText;
 import java.io.File;
 import java.nio.file.Files;
@@ -13,15 +14,19 @@ public class LinuxSessionTest {
     }
 
     public static void main(String[] args) throws Exception {
-        // 1. perintah proot
-        List<String> a = ProotCommand.build("/lib/libproot.so", new File("/data/x/ubuntu"), false);
+        // 1. perintah proot untuk Ubuntu dan Alpine
+        List<String> a = ProotCommand.build("/lib/libproot.so", new File("/data/x/ubuntu"), Distro.UBUNTU);
         check(a.get(0).equals("/lib/libproot.so"), "binary proot di awal");
         check(a.contains("-r") && a.get(a.indexOf("-r") + 1).equals("/data/x/ubuntu"), "rootfs lewat -r");
         check(a.contains("-0"), "uid 0 palsu (-0)");
-        check(a.get(a.size() - 1).equals("-i") && a.get(a.size() - 2).equals("--login") && a.get(a.size() - 3).equals("/bin/bash"), "bash --login -i di akhir");
-        check(a.contains("PATH=" + ProotCommand.DEFAULT_PATH), "PATH standar Ubuntu");
-        check(ProotCommand.build("p", new File("/r"), true).contains("/data/local/tmp:/tmp"), "bind /tmp bila diminta");
-        check(!ProotCommand.build("p", new File("/r"), false).contains("/data/local/tmp:/tmp"), "tanpa bind /tmp bila tidak diminta");
+        check(a.subList(a.size() - 3, a.size()).equals(Arrays.asList("/bin/bash", "--login", "-i")), "Ubuntu memakai bash --login -i");
+        check(a.contains("PATH=" + ProotCommand.DEFAULT_PATH), "PATH standar");
+        List<String> b = ProotCommand.build("p", new File("/r"), Distro.ALPINE);
+        check(b.subList(b.size() - 2, b.size()).equals(Arrays.asList("/bin/sh", "-i")), "Alpine memakai /bin/sh -i");
+        check(Distro.byId("alpine") == Distro.ALPINE && Distro.byId("ubuntu") == Distro.UBUNTU, "byId");
+        check(Distro.UBUNTU.rootfsUrl.startsWith("https://") && Distro.ALPINE.rootfsUrl.startsWith("https://"), "URL rootfs https");
+        check(Distro.UBUNTU.installToolsCommand.contains("python3") && Distro.UBUNTU.installToolsCommand.contains("nodejs"), "Ubuntu: python3 dan nodejs");
+        check(Distro.ALPINE.installToolsCommand.contains("apk add") && Distro.ALPINE.installToolsCommand.contains("nodejs"), "Alpine: apk add python3 dan nodejs");
 
         // 2. ANSI
         check(TerminalText.stripAnsi("\u001B[32mhijau\u001B[0m").equals("hijau"), "hapus warna CSI");

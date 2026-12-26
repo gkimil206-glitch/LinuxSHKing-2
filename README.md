@@ -1,31 +1,34 @@
 # LinuxSHKing
 
-Terminal Linux asli di Android: Ubuntu base (arm64) dijalankan lewat proot, tanpa root.
+Linux sungguhan di Android lewat proot, tanpa root. Pilih distro lalu jalankan shell di dalamnya.
 
-## Cara kerja
+## Distro
 
-1. Saat pertama dibuka, aplikasi mengunduh rootfs Ubuntu base arm64 dari cdimage.ubuntu.com (sekitar 30 MB).
-2. Arsip diekstrak sendiri oleh aplikasi (`TarExtractor`), bukan lewat `tar` sistem.
-3. Shell dijalankan lewat `libproot.so`: `proot -0 -r ubuntu /usr/bin/env -i ... /bin/bash --login -i`.
-4. Perintah yang diketik dikirim ke bash lewat pipe.
+- Ubuntu 24.04 base (arm64): bash, apt.
+- Alpine 3.21 minirootfs (arm64): sh (busybox), apk.
+
+Setiap distro disimpan di folder sendiri, jadi bisa dipakai berdampingan.
+
+## Pasang alat
+
+Tombol "Pasang alat" mengirim perintah ke distro yang sedang jalan:
+
+- Ubuntu: python3, pip, venv, nodejs, npm, git, build-essential, curl.
+- Alpine: python3, pip, nodejs, npm, git, build-base, curl.
+
+Butuh internet di HP.
 
 ## Yang harus disiapkan
 
-- `libproot.so` (arm64) dan opsional `libproot-loader.so` di `app/src/main/jniLibs/arm64-v8a/`. Lihat README di folder itu.
-- HP arm64 (`arm64-v8a`), Android 7.0 (API 24) atau lebih baru.
+- `libproot.so` (arm64) dan opsional `libproot-loader.so` di `app/src/main/jniLibs/arm64-v8a/`.
+- HP arm64, Android 7.0 (API 24) atau lebih baru.
 
 ## Batasan jujur
 
-- Tanpa PTY: program layar penuh (vim, top, nano) belum berfungsi dengan baik. Perintah biasa, `apt`, `python3`, `gcc` bisa dipakai.
-- Versi rootfs di `MainActivity.ROOTFS_URL` harus masih tersedia di server Ubuntu.
+- Tanpa PTY: program layar penuh (vim, nano, top) belum berfungsi dengan baik.
+- Versi rootfs (URL) di `Distro.java` harus masih tersedia di server distro. Cek jika unduhan gagal.
 - Belum diuji di perangkat nyata.
 
-## Struktur
+## Tes
 
-- `TarExtractor.java`: pengekstrak tar.gz (ustar, GNU longname, pax).
-- `RootfsInstaller.java`: unduh dan pasang rootfs.
-- `ProotCommand.java`: menyusun perintah proot.
-- `LinuxSession.java`: sesi shell lewat pipe.
-- `TerminalText.java`: pembersih kode warna ANSI.
-- `MainActivity.java`: layar terminal.
-- `tests/`: tes logika di host. Jalankan `./scripts/test.sh`.
+    ./scripts/test.sh
