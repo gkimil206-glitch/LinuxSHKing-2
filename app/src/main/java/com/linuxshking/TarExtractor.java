@@ -69,6 +69,7 @@ public final class TarExtractor {
             }
 
             File target = new File(dest, entry);
+            ensureInside(dest, target);
             switch (type) {
                 case '5':
                     target.mkdirs();
@@ -119,6 +120,22 @@ public final class TarExtractor {
         return n;
     }
 
+    /**
+     * Pastikan induk target (setelah menelusuri symlink) tetap di dalam dest.
+     * Mencegah arsip membuat symlink ke luar lalu menulis lewat symlink itu.
+     */
+    static void ensureInside(File dest, File target) throws IOException {
+        String root = dest.getCanonicalPath() + File.separator;
+        File parent = target.getAbsoluteFile().getParentFile();
+        File probe = parent;
+        while (probe != null && !probe.exists()) probe = probe.getParentFile();
+        if (probe == null) throw new IOException("jalur tidak valid: " + target);
+        String real = probe.getCanonicalPath() + File.separator;
+        if (!real.startsWith(root)) {
+            throw new IOException("jalur keluar dari rootfs ditolak: " + target);
+        }
+    }
+
     private static void copy(File from, File to) throws IOException {
         try (InputStream in = new java.io.FileInputStream(from);
              java.io.OutputStream out = new java.io.FileOutputStream(to)) {
@@ -147,7 +164,10 @@ public final class TarExtractor {
         target.setWritable(true, true);
     }
 
+    private static final long MAX_META = 64 * 1024;
+
     private static String readData(InputStream in, long size) throws IOException {
+        if (size < 0 || size > MAX_META) throw new IOException("metadata tar terlalu besar: " + size);
         byte[] data = new byte[(int) size];
         int off = 0;
         while (off < size) {

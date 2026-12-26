@@ -43,9 +43,11 @@ public final class LinuxSession {
         try (BufferedReader r = new BufferedReader(
                 new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
             char[] buf = new char[1024];
+            AnsiFilter filter = new AnsiFilter();
             int n;
             while ((n = r.read(buf)) != -1) {
-                listener.onOutput(TerminalText.stripAnsi(new String(buf, 0, n)));
+                String clean = filter.feed(new String(buf, 0, n));
+                if (!clean.isEmpty()) listener.onOutput(clean);
             }
         } catch (IOException ignored) {
             // proses berhenti: EOF atau pipe tertutup
