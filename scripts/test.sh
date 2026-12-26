@@ -3,7 +3,12 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="$ROOT/build/tests"
 rm -rf "$OUT" && mkdir -p "$OUT"
+SRC="$ROOT/app/src/main/java/com/linuxshking"
 javac -Xlint:all -Werror -d "$OUT" \
-  "$ROOT/app/src/main/java/com/linuxshking/Terminal.java" \
-  "$ROOT/tests/TerminalTest.java"
-java -cp "$OUT" TerminalTest
+  "$SRC/TarExtractor.java" "$SRC/RootfsInstaller.java" \
+  "$SRC/ProotCommand.java" "$SRC/LinuxSession.java" "$SRC/TerminalText.java" \
+  "$ROOT/tests/TarExtractorTest.java" "$ROOT/tests/RootfsInstallerTest.java" \
+  "$ROOT/tests/LinuxSessionTest.java"
+java -cp "$OUT" TarExtractorTest
+java -cp "$OUT" RootfsInstallerTest
+java -cp "$OUT" LinuxSessionTest
