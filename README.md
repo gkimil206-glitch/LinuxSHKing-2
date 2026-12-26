@@ -1,36 +1,103 @@
-# LinuxSHKing
+<p align="center">
+  <img src="docs/penguin.png" alt="LinuxSHKing" width="220">
+</p>
 
-Linux di Android lewat proot tanpa root: beberapa distro (Ubuntu dan Alpine), beberapa instance, riwayat perintah, tombol khusus, dan pemasangan alat (Python, Node.js, git, compiler).
+<h1 align="center">LinuxSHKing</h1>
 
-## Status jujur
+<p align="center">
+  Linux sungguhan di Android, tanpa root.<br>
+  Ubuntu dan Alpine berjalan lewat proot di dalam aplikasi.
+</p>
+
+---
+
+## Apa itu LinuxSHKing
+
+LinuxSHKing adalah aplikasi Android yang menjalankan distro Linux di dalam HP. Kamu tidak perlu root, tidak perlu PC, dan tidak perlu Termux.
+
+Setiap distro dijalankan dari rootfs-nya sendiri lewat **proot**, jadi `apt`, `apk`, `python3`, dan `node` berjalan di dalam lingkungan Linux, bukan shell Android.
+
+## Fitur
+
+- **Dua distro**: Ubuntu 24.04 base dan Alpine 3.21 minirootfs (arm64).
+- **Beberapa instance**: buat, ganti nama, dan hapus. Setiap instance punya folder dan file sendiri.
+- **Pasang alat sekali klik**: Python 3, pip, Node.js, npm, git, compiler, dan curl.
+- **Riwayat perintah**: panah atas dan bawah untuk perintah sebelumnya.
+- **Tombol khusus**: Tab, Esc, Ctrl+C, dan Ctrl+D.
+- **Jalankan .exe**: salin file `.exe` dari HP ke instance, lalu jalankan lewat Wine jika Wine sudah terpasang.
+
+## Status
 
 | Fitur | Status |
 |---|---|
-| Ubuntu dan Alpine di terminal | Ada. Butuh libproot.so arm64. |
-| Beberapa instance (buat, ganti nama, hapus) | Ada. |
-| Riwayat perintah, Tab, Esc, Ctrl+C, Ctrl+D | Ada. Ctrl+C belum selalu menghentikan program (tanpa PTY). |
-| Salin file .exe ke instance | Ada dan diuji. |
-| Menjalankan .exe lewat Wine | Hanya jika Wine arm64 sudah terpasang di rootfs. Wine tidak disertakan. |
-| Desktop grafis (X server) | Belum. Butuh X server arm64 atau VNC. |
-| Program layar penuh (vim, nano, top) | Belum. Butuh PTY. |
+| Ubuntu dan Alpine di terminal | Tersedia. Butuh `libproot.so` arm64. |
+| Beberapa instance | Tersedia |
+| Riwayat perintah dan tombol khusus | Tersedia. Ctrl+C belum selalu menghentikan program. |
+| Salin file `.exe` | Tersedia |
+| Menjalankan `.exe` | Hanya jika Wine arm64 sudah terpasang di rootfs |
+| Desktop grafis | Belum |
+| vim, nano, top | Belum, butuh PTY |
 
-## Menjalankan .exe
+## Syarat
 
-Syarat: Wine untuk arm64 sudah ada di rootfs (`/usr/bin/wine` atau `/usr/bin/wine64`), dan program Windows yang dijalankan kompatibel dengan Wine di arm64 (biasanya lewat box64 atau FEX). Tanpa Wine, file tetap disalin ke `/root/Downloads`, tetapi tidak dijalankan.
+- HP dengan prosesor **arm64** (`arm64-v8a`).
+- Android 7.0 (API 24) atau lebih baru.
+- Koneksi internet untuk unduhan pertama dan pemasangan alat.
+- `libproot.so` (arm64) di `app/src/main/jniLibs/arm64-v8a/`. Lihat README di folder itu.
 
-Langkah:
-1. Tekan Mulai pada instance.
-2. Tekan "Jalankan .exe" dan pilih file dari HP.
-3. File disalin ke `/root/Downloads/` di dalam instance. Jika Wine ada, perintah `wine '<path>'` dikirim ke shell.
+## Cara pakai
+
+1. Buka LinuxSHKing, pilih distro di kolom **Baru**, lalu tekan **Baru**.
+2. Pilih instance di daftar, lalu tekan **Mulai**. Rootfs diunduh dan dipasang otomatis saat pertama kali.
+3. Tekan **Pasang alat** untuk Python, Node.js, dan git.
+4. Ketik perintah seperti biasa:
+
+```
+python3 --version
+node --version
+apt-get update
+```
+
+## Build
+
+Tes di komputer atau Termux:
+
+```
+./scripts/test.sh
+```
+
+APK debug dibuat otomatis oleh GitHub Actions setiap push ke `main`. Unduh di tab **Actions**, lalu bagian **Artifacts**.
+
+Build lokal (butuh JDK 17 dan Android SDK):
+
+```
+./gradlew :app:assembleDebug
+```
+
+## Struktur
+
+| Folder | Isi |
+|---|---|
+| `app/src/main/java/com/linuxshking/` | Kode aplikasi |
+| `app/src/main/res/` | Ikon aplikasi (pinguin) |
+| `app/src/main/jniLibs/` | Tempat `libproot.so` |
+| `tests/` | Tes logika di komputer |
+| `scripts/` | Script tes |
+| `docs/` | Gambar untuk README |
 
 ## Keamanan
 
-- Nama file dibersihkan dan hanya boleh `.exe`.
-- Path di-quote dengan aman, dan ada tes injeksi shell.
-- File di atas 2 GB ditolak.
+- Arsip rootfs tidak boleh menulis ke luar folder instance, termasuk lewat symlink.
+- Metadata tar dibatasi 64 KB.
+- Nama file `.exe` dibersihkan dan dikutip dengan aman sebelum dijalankan.
+- Unduhan hanya lewat HTTPS.
 
-## Build dan tes
+## Batasan
 
-    ./scripts/test.sh
+- Belum diuji di perangkat nyata. Tampilan, dialog, dan proot perlu dicoba langsung.
+- Desktop grafis dan program layar penuh belum tersedia.
+- Wine dan box64 tidak disertakan.
 
-Layar dan proot belum diuji di perangkat nyata.
+## Lisensi
+
+Belum ditentukan.
