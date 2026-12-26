@@ -60,6 +60,12 @@ public final class LinuxSession {
         listener.onExit(code);
     }
 
+    /** Kirim teks mentah (misalnya Ctrl+C) tanpa baris baru. */
+    public synchronized void sendRaw(String text) throws IOException {
+        stdin.write(text);
+        stdin.flush();
+    }
+
     /** Kirim satu baris ke shell. */
     public synchronized void sendLine(String line) throws IOException {
         stdin.write(line);

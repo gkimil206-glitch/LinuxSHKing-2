@@ -1,6 +1,7 @@
 package com.linuxshking;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -16,6 +17,7 @@ import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Spinner;
@@ -33,15 +35,21 @@ public class MainActivity extends Activity {
     private static final int BG = 0xFF000000;
     private static final int FG = 0xFF33FF33;
 
+    private Spinner instancePicker;
     private Spinner distroPicker;
     private TextView output;
     private EditText input;
     private ScrollView scroll;
     private Button startBtn;
     private Button toolsBtn;
+    private final CommandHistory history = new CommandHistory();
     private final Handler ui = new Handler(Looper.getMainLooper());
+
+    private InstanceStore store;
+    private final List<InstanceStore.Instance> instances = new ArrayList<>();
+    private ArrayAdapter<String> instanceAdapter;
     private volatile LinuxSession session;
-    private volatile Distro current;
+    private volatile InstanceStore.Instance running;
     private volatile boolean setupRunning = false;
 
     private final TarExtractor.LinkMaker links = (target, link) -> {
@@ -55,28 +63,44 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        try {
+            store = new InstanceStore(new File(getFilesDir(), "instances"));
+        } catch (IOException e) {
+            throw new RuntimeException(e);
+        }
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(BG);
-        root.setPadding(dp(8), dp(8), dp(8), dp(8));
+        root.setPadding(dp(6), dp(6), dp(6), dp(6));
 
-        // baris atas: pilih distro, mulai
-        LinearLayout top = new LinearLayout(this);
-        top.setOrientation(LinearLayout.HORIZONTAL);
-        top.setGravity(Gravity.CENTER_VERTICAL);
+        // baris 1: pilih instance, Mulai, Ganti nama, Hapus
+        LinearLayout row1 = new LinearLayout(this);
+        row1.setGravity(Gravity.CENTER_VERTICAL);
+        instancePicker = new Spinner(this);
+        instanceAdapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, new ArrayList<>());
+        instancePicker.setAdapter(instanceAdapter);
+        instancePicker.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> p, View v, int pos, long id) { }
+            @Override public void onNothingSelected(AdapterView<?> p) { }
+        });
+        row1.addView(instancePicker, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        startBtn = smallButton("Mulai", v -> startSelected());
+        row1.addView(startBtn);
+        row1.addView(smallButton("Nama", v -> renameSelected()));
+        row1.addView(smallButton("Hapus", v -> deleteSelected()));
+        root.addView(row1);
 
-        List<String> names = new ArrayList<>();
-        for (Distro d : Distro.ALL) names.add(d.name);
+        // baris 2: distro untuk instance baru, buat instance
+        LinearLayout row2 = new LinearLayout(this);
+        row2.setGravity(Gravity.CENTER_VERTICAL);
+        List<String> distroNames = new ArrayList<>();
+        for (Distro d : Distro.ALL) distroNames.add(d.name);
         distroPicker = new Spinner(this);
-        distroPicker.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, names));
-        top.addView(distroPicker, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-
-        startBtn = new Button(this);
-        startBtn.setText("Mulai");
-        startBtn.setOnClickListener(v -> startSelected());
-        top.addView(startBtn);
-        root.addView(top);
+        distroPicker.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, distroNames));
+        row2.addView(distroPicker, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        row2.addView(smallButton("Baru", v -> createInstance()));
+        root.addView(row2);
 
         output = new TextView(this);
         styleText(output);
@@ -86,11 +110,22 @@ public class MainActivity extends Activity {
         root.addView(scroll, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        // baris bawah: input, kirim, pasang alat
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
+        // baris tombol khusus
+        HorizontalScrollView keysScroll = new HorizontalScrollView(this);
+        LinearLayout keys = new LinearLayout(this);
+        keys.setOrientation(LinearLayout.HORIZONTAL);
+        keys.addView(smallButton("Tab", v -> sendControl(ControlKeys.TAB)));
+        keys.addView(smallButton("Esc", v -> sendControl(ControlKeys.ESC)));
+        keys.addView(smallButton("Ctrl+C", v -> sendControl(ControlKeys.CTRL_C)));
+        keys.addView(smallButton("Ctrl+D", v -> sendControl(ControlKeys.CTRL_D)));
+        keys.addView(smallButton("Atas", v -> input.setText(history.up(input.getText().toString()))));
+        keys.addView(smallButton("Bawah", v -> input.setText(history.down(input.getText().toString()))));
+        keysScroll.addView(keys);
+        root.addView(keysScroll);
 
+        // baris input
+        LinearLayout row3 = new LinearLayout(this);
+        row3.setGravity(Gravity.CENTER_VERTICAL);
         input = new EditText(this);
         styleText(input);
         input.setBackgroundColor(BG);
@@ -108,41 +143,116 @@ public class MainActivity extends Activity {
             }
             return false;
         });
-        row.addView(input, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        row3.addView(input, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        row3.addView(smallButton("Kirim", v -> sendInput()));
+        toolsBtn = smallButton("Pasang alat", v -> installTools());
+        row3.addView(toolsBtn);
+        root.addView(row3);
 
-        Button send = new Button(this);
-        send.setText("Kirim");
-        send.setOnClickListener(v -> sendInput());
-        row.addView(send);
-
-        toolsBtn = new Button(this);
-        toolsBtn.setText("Pasang alat");
-        toolsBtn.setOnClickListener(v -> installTools());
-        row.addView(toolsBtn);
-
-        root.addView(row);
         setContentView(root);
+        refreshInstances();
 
         append("LinuxSHKing - Linux di Android\n");
-        append("Pilih distro lalu tekan Mulai. Setelah terbuka, tekan 'Pasang alat'\n");
-        append("untuk Python, Node.js, git, dan compiler.\n\n");
+        append("Pilih instance (atau tekan Baru), lalu Mulai.\n");
+        append("Tekan 'Pasang alat' untuk Python, Node.js, git, dan compiler.\n\n");
     }
 
-    private Distro selected() {
-        int pos = distroPicker.getSelectedItemPosition();
-        return Distro.ALL.get(pos < 0 ? 0 : pos);
+    private Button smallButton(String text, View.OnClickListener l) {
+        Button b = new Button(this);
+        b.setText(text);
+        b.setAllCaps(false);
+        b.setOnClickListener(l);
+        return b;
     }
+
+    // ----- instance -----
+
+    private void refreshInstances() {
+        instances.clear();
+        instances.addAll(store.list());
+        instanceAdapter.clear();
+        for (InstanceStore.Instance i : instances) {
+            Distro d = Distro.byId(i.distroId);
+            instanceAdapter.add(i.name + "  (" + d.name + ")");
+        }
+        instanceAdapter.notifyDataSetChanged();
+    }
+
+    private InstanceStore.Instance selectedInstance() {
+        int pos = instancePicker.getSelectedItemPosition();
+        if (pos < 0 || pos >= instances.size()) return null;
+        return instances.get(pos);
+    }
+
+    private void createInstance() {
+        Distro d = Distro.ALL.get(Math.max(0, distroPicker.getSelectedItemPosition()));
+        try {
+            InstanceStore.Instance inst = store.create("", d.id);
+            refreshInstances();
+            instancePicker.setSelection(instances.indexOf(inst));
+            append("[instance baru: " + inst.name + "]\n");
+        } catch (IOException e) {
+            append("Gagal membuat instance: " + e.getMessage() + "\n");
+        }
+    }
+
+    private void renameSelected() {
+        InstanceStore.Instance inst = selectedInstance();
+        if (inst == null) return;
+        EditText field = new EditText(this);
+        field.setText(inst.name);
+        new AlertDialog.Builder(this)
+                .setTitle("Ganti nama instance")
+                .setView(field)
+                .setPositiveButton("Simpan", (d, w) -> {
+                    try {
+                        store.rename(inst, field.getText().toString());
+                        refreshInstances();
+                    } catch (IOException e) {
+                        append("Gagal mengganti nama: " + e.getMessage() + "\n");
+                    }
+                })
+                .setNegativeButton("Batal", null)
+                .show();
+    }
+
+    private void deleteSelected() {
+        InstanceStore.Instance inst = selectedInstance();
+        if (inst == null) return;
+        new AlertDialog.Builder(this)
+                .setTitle("Hapus " + inst.name + "?")
+                .setMessage("Semua file di dalam instance ini akan dihapus.")
+                .setPositiveButton("Hapus", (d, w) -> {
+                    if (running != null && running.id.equals(inst.id)) closeSession();
+                    try {
+                        store.delete(inst);
+                        refreshInstances();
+                        append("[instance " + inst.name + " dihapus]\n");
+                    } catch (IOException e) {
+                        append("Gagal menghapus: " + e.getMessage() + "\n");
+                    }
+                })
+                .setNegativeButton("Batal", null)
+                .show();
+    }
+
+    // ----- sesi -----
 
     private void startSelected() {
         if (setupRunning) return;
-        Distro d = selected();
+        InstanceStore.Instance inst = selectedInstance();
+        if (inst == null) {
+            append("[buat instance dulu dengan tombol Baru]\n");
+            return;
+        }
+        Distro d = Distro.byId(inst.distroId);
         closeSession();
-        current = d;
+        running = inst;
         setupRunning = true;
         startBtn.setEnabled(false);
         new Thread(() -> {
             try {
-                File rootfs = new File(getFilesDir(), "distro-" + d.id);
+                File rootfs = store.rootfsOf(inst);
                 File archive = new File(getCacheDir(), d.id + "-base.tar.gz");
                 RootfsInstaller.Progress p = this::postLine;
 
@@ -177,11 +287,11 @@ public class MainActivity extends Activity {
 
                             @Override
                             public void onExit(int code) {
-                                ui.post(() -> append("\n[sesi " + d.name + " selesai, kode " + code + "]\n"));
+                                ui.post(() -> append("\n[sesi " + inst.name + " selesai, kode " + code + "]\n"));
                             }
                         });
                 session = s;
-                postLine("[" + d.name + " siap]\n");
+                postLine("[" + inst.name + " (" + d.name + ") siap]\n");
             } catch (IOException e) {
                 postLine("Gagal: " + e.getMessage() + "\n");
             } finally {
@@ -192,18 +302,31 @@ public class MainActivity extends Activity {
     }
 
     private void installTools() {
-        Distro d = current;
-        if (d == null || !isAlive()) {
-            append("[pilih distro dan tekan Mulai dulu]\n");
+        InstanceStore.Instance inst = running;
+        if (inst == null || !isAlive()) {
+            append("[pilih instance dan tekan Mulai dulu]\n");
             return;
         }
-        sendRaw(d.installToolsCommand);
+        sendRaw(Distro.byId(inst.distroId).installToolsCommand);
     }
 
     private void sendInput() {
         String line = input.getText().toString();
         input.setText("");
+        history.add(line);
         sendRaw(line);
+    }
+
+    private void sendControl(String seq) {
+        if (!isAlive()) {
+            append("[belum tersambung, tekan Mulai]\n");
+            return;
+        }
+        try {
+            session.sendRaw(seq);
+        } catch (IOException e) {
+            append("[gagal mengirim: " + e.getMessage() + "]\n");
+        }
     }
 
     /** Tampilkan baris di layar lalu kirim ke shell. */
@@ -229,6 +352,7 @@ public class MainActivity extends Activity {
         LinuxSession s = session;
         if (s != null) s.close();
         session = null;
+        running = null;
     }
 
     private void postLine(String text) {
