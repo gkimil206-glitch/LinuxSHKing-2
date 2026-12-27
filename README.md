@@ -58,6 +58,10 @@ node --version
 apt-get update
 ```
 
+## Cek library di APK
+
+CI memeriksa APK setelah build (`scripts/verify_apk.py`). Kalau ada library proot yang kurang, build merah dan log menyebut nama filenya.
+
 ## Update cepat (Termux)
 
 Satu perintah dari folder repo di Termux. Perintah ini menyiapkan library proot yang benar dan menyalin library dari Termux:
